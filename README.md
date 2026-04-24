@@ -38,16 +38,17 @@ Web 管理面板是锐捷认证脚本的可选图形界面，提供以下功能�
 | **状态** | 实时在线/离线状态、守护进程 PID/运行时间、最后认证时间 |
 | **账号** | 修改学号、密码、运营商（电信/联通） |
 | **守护进程** | 启动 / 停止 / 重启，查看状态机当前状态 |
-| **日志** | 查看认证日志，支持按级别过滤 |
-| **设置** | 配置 HTTP / HTTPS 代理 |
+| **日志** | 查看认证日志与健康日志，支持按级别和类型过滤 |
+| **设置** | 配置 HTTP / HTTPS 代理，查看运行环境摘要 |
 
 ### 技术特点
 
-- **纯前端**：纯 HTML + Vanilla JavaScript，无任何外部依赖
+- **构建式前端**：React + Vite + TypeScript，提交 `dist/` 静态产物直接部署到路由器
 - **轻量后端**：Shell CGI，每个 API 一个独立脚本
 - **原生集成**：自动注册到 OpenWrt LuCI「服务」菜单
 - **响应式设计**：支持深色模式，自定义背景
 - **最小访问保护**：安装时初始化独立面板密码，通过会话 Cookie 保护所有管理接口
+- **健康监听联动**：主脚本升级后可在面板里开启 1/3/7 天或永久调试窗口，并查看运行环境与健康日志
 
 ### 与主仓库的关系
 
@@ -66,7 +67,7 @@ Web 管理面板是锐捷认证脚本的可选图形界面，提供以下功能�
 │  │                   （本仓库，可选安装）                        │ │
 │  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐   │ │
 │  │  │ Web 界面    │──│ CGI API    │──│ OpenWrt 服务        │   │ │
-│  │  │ index.html │  │ api/*.sh   │  │ /etc/init.d/       │   │ │
+│  │  │ dist/*     │  │ api/*.sh   │  │ /etc/init.d/       │   │ │
 │  │  └─────────────┘  └─────────────┘  └─────────────────────┘   │ │
 │  └─────────────────────────────────────────────────────────────┘ │
 └─────────────────────────────────────────────────────────────────┘
@@ -199,19 +200,22 @@ chmod +x /tmp/install.sh && sh /tmp/install.sh
 # 创建目录
 mkdir -p /overlay/usr/www/ruijie-web/api
 
-# 下载文件
+# 下载前端产物
 cd /overlay/usr/www/ruijie-web
-wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/index.html
+wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/dist/index.html -O index.html
+wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/dist/app.js -O app.js
+wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/dist/app.css -O app.css
+wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/dist/favicon.ico -O favicon.ico
 wget https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/uninstall.sh
 
 # 下载 API 脚本
-for f in auth.sh account.sh common.sh daemon.sh log.sh mode.sh settings.sh status.sh; do
+for f in auth.sh account.sh common.sh daemon.sh health-log.sh health.sh log.sh mode.sh runtime.sh settings.sh status.sh; do
   wget "https://raw.githubusercontent.com/huantuoshen-prog/ruijie-web-panel/main/api/$f" -O "api/$f"
 done
 
 # 创建 CGI 路由目录
 mkdir -p /overlay/usr/www/ruijie-web/ruijie-cgi
-for name in auth account daemon log mode settings status; do
+for name in auth account daemon health health-log log mode runtime settings status; do
   ln -sf "../api/${name}.sh" "/overlay/usr/www/ruijie-web/ruijie-cgi/${name}"
 done
 
@@ -302,7 +306,7 @@ sh /mnt/sda1/ruijie-web/uninstall.sh
 | 守护进程 | PID、运行时间、状态机状态 |
 | 最后认证时间 | 上次认证成功的时间 |
 
-自动刷新间隔：**30 秒**
+状态与摘要会每 **15 秒** 自动同步一次。
 
 #### 账号管理页面
 
@@ -325,6 +329,7 @@ sh /mnt/sda1/ruijie-web/uninstall.sh
 | 启动 | 启动守护进程 |
 | 停止 | 停止守护进程 |
 | 重启 | 重启守护进程 |
+| 健康监听 | 开启 1 天 / 3 天 / 7 天 / 永久调试窗口，或手动关闭 |
 
 > 注意：停止守护进程后，网络可能会在下次断线时无法自动重连。
 
@@ -334,8 +339,10 @@ sh /mnt/sda1/ruijie-web/uninstall.sh
 
 | 功能 | 说明 |
 |------|------|
-| 自动刷新 | 每 **10 秒** 自动加载新日志 |
+| 日志来源 | 认证日志 / 健康日志 |
+| 自动刷新 | 每 **20 秒** 自动加载新日志 |
 | 级别过滤 | 全部 / INFO / 成功 / 警告 / 错误 |
+| 类型过滤 | 健康日志支持按 baseline / auth_failed / network_error 等类型筛选 |
 | 暂停刷新 | 点击暂停按钮可停止自动刷新 |
 
 **日志级别说明：**
@@ -359,13 +366,24 @@ sh /mnt/sda1/ruijie-web/uninstall.sh
 
 > 提示：国内校园网通常不需要代理，直接留空即可。
 
+#### 健康监听与运行环境
+
+如果主仓库已经升级到带健康监听的新版本，面板会额外提供：
+
+- `总览` 中的健康监听状态、剩余窗口和采样活跃度
+- `守护进程` 页面里的 1 天 / 3 天 / 7 天 / 永久 开启按钮与关闭按钮
+- `日志` 页面里的健康日志来源切换
+- `设置` 页面里的运行环境摘要（平台、内核、脚本目录、日志路径、daemon 后端能力）
+
+主脚本首次安装后会默认开启 3 天健康监听；后续升级不会自动重开，需要在 CLI 或面板里手动打开。
+
 ### 界面个性化
 
 #### 深色模式
 
-页面支持自动检测系统深色模式偏好，也可以手动切换：
+页面提供完整的深色 / 亮色两套主题，也可以手动切换：
 
-1. 点击页面右上角的主题按钮
+1. 进入「设置」页，或在桌面侧栏底部找到主题切换
 2. 选择「深色」或「浅色」
 3. 选择会被保存到浏览器
 
@@ -373,12 +391,13 @@ sh /mnt/sda1/ruijie-web/uninstall.sh
 
 可以自定义页面背景图片：
 
-1. **拖拽上传**：直接将图片拖入页面任意位置
-2. **点击上传**：点击背景区域选择图片文件
+1. 进入「设置」→「背景定制」
+2. 点击「上传背景图」选择图片文件
 3. 图片会自动保存到浏览器（IndexedDB）
 4. 支持的最大文件大小：**20MB**
+5. 可以临时关闭背景，或直接删除已保存的背景图
 
-清除自定义背景：打开设置弹窗，点击「恢复默认背景」。
+清除自定义背景：进入「设置」→「背景定制」，点击「删除背景图」。
 
 ---
 
@@ -436,7 +455,7 @@ LuCI → 服务 → 锐捷 Web 管理面板 → 打开
 │                         OpenWrt 路由器                               │
 │                                                                      │
 │    ┌─────────────┐         ┌─────────────┐         ┌─────────────┐ │
-│    │   uhttpd   │─────────▶│  index.html │         │   API CGI   │ │
+│    │   uhttpd   │─────────▶│ dist/index  │         │   API CGI   │ │
 │    │  (:8080)   │         │  (静态页面)  │         │  api/*.sh   │ │
 │    └─────────────┘         └─────────────┘         └──────┬──────┘ │
 │                                                           │         │
@@ -470,7 +489,10 @@ LuCI → 服务 → 锐捷 Web 管理面板 → 打开
 | `/ruijie-cgi/status` | `/api/status.sh` | 获取系统状态 |
 | `/ruijie-cgi/account` | `/api/account.sh` | 账号管理 |
 | `/ruijie-cgi/daemon` | `/api/daemon.sh` | 守护进程控制 |
+| `/ruijie-cgi/health` | `/api/health.sh` | 健康监听状态与控制 |
+| `/ruijie-cgi/health-log` | `/api/health-log.sh` | 健康日志读取 |
 | `/ruijie-cgi/mode` | `/api/mode.sh` | 运营商切换 |
+| `/ruijie-cgi/runtime` | `/api/runtime.sh` | 运行环境摘要 |
 | `/ruijie-cgi/settings` | `/api/settings.sh` | 代理设置 |
 | `/ruijie-cgi/log` | `/api/log.sh` | 日志读取 |
 
@@ -635,6 +657,80 @@ LuCI → 服务 → 锐捷 Web 管理面板 → 打开
 }
 ```
 
+#### GET /ruijie-cgi/health — 健康监听状态
+
+获取健康监听当前状态、剩余窗口和最新快照。
+
+**响应示例：**
+```json
+{
+  "supported": true,
+  "enabled": true,
+  "mode": "timed",
+  "until": "1999999999",
+  "remaining_seconds": 12345,
+  "collector_active": true,
+  "baseline_interval": 900,
+  "redaction": "mask_password_and_session_only",
+  "last_event_at": "2026-04-22 14:10:00",
+  "snapshot": {
+    "online": true,
+    "daemon_running": true,
+    "daemon_state": "ONLINE",
+    "daemon_pid": "12345",
+    "username": "2024000000",
+    "account_type": "student",
+    "operator": "DianXin"
+  }
+}
+```
+
+#### POST /ruijie-cgi/health — 启用 / 关闭健康监听
+
+**请求参数：**
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| action | string | 是 | `enable` 或 `disable` |
+| duration | string | 否 | `1d` / `3d` / `7d` / `permanent`，仅 `enable` 时生效 |
+
+#### GET /ruijie-cgi/health-log — 读取健康日志
+
+读取健康监听输出的 JSON 日志。
+
+**请求参数：**
+| 参数 | 类型 | 必填 | 说明 |
+|------|------|------|------|
+| lines | number | 否 | 返回最近 N 条，默认 200 |
+| level | string | 否 | 按级别过滤 |
+| type | string | 否 | 按类型过滤，如 `baseline`、`auth_failed` |
+
+#### GET /ruijie-cgi/runtime — 读取运行环境
+
+返回主脚本当前运行环境摘要，方便排障和 agent 对接。
+
+**响应示例：**
+```json
+{
+  "supported": true,
+  "platform": "openwrt",
+  "kernel": "5.10.0",
+  "arch": "aarch64",
+  "shell": "sh",
+  "busybox_present": true,
+  "curl_present": true,
+  "nohup_backend": "nohup",
+  "script_dir": "/etc/ruijie",
+  "config_file": "/root/.config/ruijie/ruijie.conf",
+  "daemon_pidfile": "/var/run/ruijie-daemon.pid",
+  "daemon_logfile": "/var/log/ruijie-daemon.log",
+  "health_logfile": "/var/log/ruijie-health.log",
+  "panel_installed": true,
+  "panel_web_root": "/overlay/usr/www/ruijie-web",
+  "daemon_running": true,
+  "health_collector_active": true
+}
+```
+
 ---
 
 ## 故障排除
@@ -731,7 +827,14 @@ tail -f /var/log/ruijie-daemon.log
 
 ```
 ruijie-web-panel/
-├── index.html              # Web 面板主页面（单文件 SPA）
+├── index.html              # Vite 入口 HTML（源码入口）
+├── package.json            # 前端依赖与脚本
+├── src/                    # React + TypeScript 源码
+│   ├── App.tsx             # 控制台壳与业务交互
+│   ├── styles.css          # 语义 token 与响应式样式
+│   └── lib/                # API client / background / presenters
+├── public/                 # 直接复制到 dist/ 的静态资源
+├── dist/                   # 提交到仓库的部署产物（路由器直接使用）
 ├── install.sh              # 安装脚本
 ├── uninstall.sh            # 卸载脚本
 ├── api/                    # CGI API 脚本
@@ -740,16 +843,16 @@ ruijie-web-panel/
 │   ├── status.sh           # GET /ruijie-cgi/status
 │   ├── account.sh          # GET/POST /ruijie-cgi/account
 │   ├── daemon.sh           # POST /ruijie-cgi/daemon
+│   ├── health.sh           # GET/POST /ruijie-cgi/health
+│   ├── health-log.sh       # GET /ruijie-cgi/health-log
 │   ├── mode.sh             # POST /ruijie-cgi/mode
+│   ├── runtime.sh          # GET /ruijie-cgi/runtime
 │   ├── settings.sh         # GET/POST /ruijie-cgi/settings
 │   └── log.sh              # GET /ruijie-cgi/log
 ├── init.d/                 # OpenWrt init.d 脚本
 │   └── ruijie-panel       # 服务管理脚本
-├── mock/                   # 测试用 mock 数据
-│   ├── server.py           # 模拟服务器
-│   ├── account.json
-│   ├── status.json
-│   └── log.json
+├── mock/                   # 本地 mock 服务器
+│   └── server.py           # 读取 dist/ 并模拟 CGI 接口
 ├── tests/                  # API 合同测试
 └── README.md
 ```
@@ -769,12 +872,7 @@ echo ""
 printf '{"success":true,"message":"示例"}'
 ```
 
-2. 在 `index.html` 中添加前端调用：
-```javascript
-async function callExample() {
-  return api('/example');
-}
-```
+2. 在 `src/` 中添加前端调用或组件接线，并继续使用 `/ruijie-cgi/<name>` 路径约定。
 
 3. 创建 CGI 软链接（安装时自动处理）：
 ```bash
@@ -783,19 +881,20 @@ ln -sf api/example.sh /path/to/ruijie-web/ruijie-cgi/example
 
 ### 修改前端
 
-前端代码在 `index.html` 中，使用原生 JavaScript：
+前端代码在 `src/` 中，使用 React + TypeScript：
 
-- API 调用使用 `fetch()`
-- 无需任何构建步骤
-- 修改后直接刷新浏览器即可生效
+- API 调用集中在 `src/lib/api.ts`
+- 修改源码后使用 `npm run build` 生成新的 `dist/`
+- 路由器与 mock 服务器都直接消费 `dist/` 产物
 
 ### 测试方法
 
-使用 mock 数据本地测试：
+使用 mock 服务器本地测试：
 
 ```bash
-# 启动模拟服务器
-cd mock && python3 server.py
+npm install
+npm run build
+python3 mock/server.py
 ```
 
 ---
