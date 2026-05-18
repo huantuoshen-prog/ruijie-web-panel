@@ -986,7 +986,7 @@ function App() {
               name="username"
               value={accountForm.username}
               onChange={handleAccountInput}
-              placeholder="例如 2024000000"
+              placeholder="例如 2023000000"
               autoComplete="username"
             />
           </label>
