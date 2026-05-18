@@ -88,7 +88,7 @@ Web 管理面板是锐捷认证脚本的可选图形界面，提供以下功能�
 │  │  在线 4 小时 23 分钟│        │  ONLINE            │                   │
 │  └────────────────────┘        └────────────────────┘                   │
 │                                                                          │
-│  账号: 2024000000  运营商: 电信   最后认证: 2 分钟前                      │
+│  账号: 2023000000  运营商: 电信   最后认证: 2 分钟前                      │
 │                                                                          │
 │  [▶ 启动]  [■ 停止]  [↻ 重启]  [⟳ 刷新]                                  │
 │                                                                          │
@@ -515,7 +515,7 @@ LuCI → 服务 → 锐捷 Web 管理面板 → 打开
 {
   "installed": true,
   "online": true,
-  "username": "2024000000",
+  "username": "2023000000",
   "operator": "DianXin",
   "account_type": "student",
   "daemon_running": true,
@@ -535,7 +535,7 @@ LuCI → 服务 → 锐捷 Web 管理面板 → 打开
 **响应示例：**
 ```json
 {
-  "username": "2024000000",
+  "username": "2023000000",
   "password": "******",
   "operator": "DianXin",
   "account_type": "student",
