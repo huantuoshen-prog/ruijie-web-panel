@@ -1,5 +1,6 @@
 export type SectionId = "overview" | "account" | "daemon" | "logs" | "settings";
-export type ThemeMode = "dark" | "light";
+export type ThemePreset = "dark" | "light";
+export type ThemeMode = "auto" | ThemePreset;
 export type LogLevel = "" | "INFO" | "OK" | "WARN" | "ERROR" | "STEP";
 export type HealthDuration = "1d" | "3d" | "7d" | "permanent";
 export type HealthLogType =
